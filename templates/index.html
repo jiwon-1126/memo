@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>클라우드 엔지니어 보안 메모장</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <div class="title-area">
+                <h1>🔐 클라우드 엔지니어 보안 메모장</h1>
+                <span class="badge">3-Tier Secure Architecture</span>
+            </div>
+            <div id="user-info" class="status-badge offline">상태: 비로그인</div>
+        </header>
+
+        <section class="card auth-section">
+            <h2 class="section-title">사용자 인증 (JWT + HttpOnly)</h2>
+            <div class="input-group">
+                <input id="uid" type="text" value="tester" placeholder="아이디 입력" aria-label="아이디">
+                <input id="upw" type="password" value="test1234!" placeholder="비밀번호 입력" aria-label="비밀번호">
+                <button class="btn btn-primary" onclick="login()">로그인</button>
+            </div>
+        </section>
+
+        <section class="card memo-section">
+            <h2 class="section-title">보안 메모 작성 (XSS / CSRF / Nonce 방어)</h2>
+            <div class="input-group">
+                <input id="memo-input" type="text" placeholder="보안 메모 내용을 입력하세요 (Enter 키로 등록 가능)" aria-label="메모 내용">
+                <button class="btn btn-success" onclick="addMemo()">메모 등록</button>
+            </div>
+
+            <div class="list-header">
+                <h3>저장된 보안 메모 목록</h3>
+                <button class="btn btn-outline" onclick="loadMemos()">새로고침</button>
+            </div>
+            <ul id="memo-list" class="memo-list">
+                <li class="empty-state">로그인 후 저장된 메모를 확인할 수 있습니다.</li>
+            </ul>
+        </section>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

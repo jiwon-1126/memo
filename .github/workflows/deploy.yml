@@ -1,0 +1,89 @@
+name: Build and Deploy 3-Tier App
+
+on:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # 멀티 아키텍처 에뮬레이터(QEMU) 설정
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      # Docker Buildx 설정
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # platforms 옵션에서 amd64, arm64 동시 빌드 및 푸시
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/memo:latest
+
+      - name: Install cloudflared & Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+        run: |
+          curl -L --output cloudflared.deb \
+            "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$(dpkg --print-architecture).deb"
+          sudo dpkg -i cloudflared.deb
+
+          mkdir -p ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+
+          cat <<EOF >> ~/.ssh/config
+          Host $SERVER_HOST
+            ProxyCommand /usr/local/bin/cloudflared access ssh --hostname $SERVER_HOST
+            StrictHostKeyChecking no
+          EOF
+
+      - name: Copy config files to Production Server
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          ssh "$SERVER_USER@$SERVER_HOST" "mkdir -p ~/app/nginx"
+
+          scp docker-compose.yml "$SERVER_USER@$SERVER_HOST:~/app/"
+          scp nginx/default.conf "$SERVER_USER@$SERVER_HOST:~/app/nginx/"
+
+      - name: Deploy Full 3-Tier Stack via SSH
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          ssh "$SERVER_USER@$SERVER_HOST" 'bash -s' <<'REMOTE_SCRIPT'
+          set -e
+          cd ~/app
+
+          echo "=== compose 파일 확인 ==="
+          ls -la
+          docker compose config
+
+          echo "=== 이미지 pull ==="
+          docker compose pull
+
+          echo "=== 컨테이너 기동 ==="
+          docker compose up -d --remove-orphans
+
+          echo "=== 실행 상태 ==="
+          docker compose ps
+          docker image prune -f
+          REMOTE_SCRIPT
